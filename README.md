@@ -7,7 +7,7 @@ CSE 163 (Intermediate Data Programming), University of Washington.
 Author: Ryan Liu.
 
 This is a cross-sectional association study. **All findings are associations,
-never causal claims.** Reverse causation is plausible — depression itself
+never causal claims.** Reverse causation is reasonable — depression itself
 raises inflammation.
 
 ## Research questions
@@ -31,13 +31,11 @@ statsmodels 0.14.6.
 
 ## Getting the data (required — the repository does not contain it)
 
-The six NHANES data files are **not committed**. They total roughly 10 MB, and
-`.gitignore` excludes `*.xpt` so that public federal data is not duplicated in
-version control. You must download them before the code will run.
+The six NHANES data files are **not committed**. You must download the data to run the code.
 
 Download all six from the CDC's NHANES 2017–2018 release and place them in the
-**same folder as the `.py` files** — the code resolves paths relative to its own
-location, so no configuration is needed.
+**same folder as the `.py` files.** The code already resolves paths relative to its own
+location.
 
 | File | Direct download | Contains |
 |---|---|---|
@@ -48,13 +46,9 @@ location, so no configuration is needed.
 | `BMX_J.xpt` | https://wwwn.cdc.gov/Nchs/Nhanes/2017-2018/BMX_J.XPT | Body mass index |
 | `PAQ_J.xpt` | https://wwwn.cdc.gov/Nchs/Nhanes/2017-2018/PAQ_J.XPT | Physical activity, including sedentary minutes/day |
 
-**Save each file with a lowercase `.xpt` extension.** The CDC serves them as
+**Save each file with a lowercase `.xpt` extension.** The CDC provides them as
 `.XPT`. Windows filenames are case-insensitive so this makes no difference
-there, but on macOS or Linux a file saved as `DEMO_J.XPT` will not be found and
-the script will raise `FileNotFoundError`.
-
-Variable documentation for each file is at the same address with `.htm` in
-place of `.XPT`.
+there, but on macOS or Linux a file issues might occur so double check casing.
 
 ## Running the code
 
@@ -84,30 +78,23 @@ python test_merge.py
 
 ### `merge.py` — data
 
-Loading, merging, cleaning, and sample building. Nothing in this file plots or
-models.
+Loading, merging, cleaning, and sample building.
 
 Loads the six transport files with `pd.read_sas`, trims each to the columns the
 project needs, and **left-joins** the other five onto `DEMO_J`. The join is
-deliberately left rather than inner: a global inner join would collapse every
-research question down to the smallest file (DXA) and would destroy the
-missingness evidence the report depends on.
+deliberately left rather than inner to preserve missingness for the EDA report.
 
-Cleaning steps, in an order that matters:
+Cleaning steps in this order:
 
 - Missingness is counted on the full merged table **before** any rows are
   dropped, because it is required report evidence and cannot be recovered
   afterwards.
 - Adults only (`RIDAGEYR >= 18`); the PHQ-9 is administered to 18+ only.
 - PHQ-9 items coded 7 (refused) and 9 (don't know) become `NaN` before summing.
-  Left alone, a single refusal would silently add 7 points to a score with a
-  maximum of 27.
 - `PAD680` sedentary minutes coded 7777/9999 likewise become `NaN`.
-- The PHQ-9 total is the sum of the nine items with `skipna=False`, so a
-  partially answered questionnaire scores `NaN` rather than a falsely low total.
-- hs-CRP above 10 mg/L is set to `NaN` (that range indicates acute infection
-  rather than the chronic low-grade inflammation this project is about), then
-  log-transformed with `log1p`, which tolerates the zeros that `log` would not.
+- The `phq9` total is the sum of the nine items with `skipna=False`, so a
+  partially answered questionnaire scores `NaN`.
+- hs-CRP above 10 mg/L is set to `NaN`, then log-transformed with `log1p`.
   This happens before the samples are built so all three inherit it.
 
 Three complete-case samples are then built, one per question, dropping
@@ -122,23 +109,16 @@ incomplete rows only for the variables that question actually needs:
 ### `analysis.py` — figures and models
 
 Imports the cleaned data from `merge.py` and produces everything the report
-cites. The six linear models are fitted with `statsmodels` using HC3
-heteroscedasticity-robust standard errors, because the PHQ-9's hard floor at
-zero makes the residual variance visibly non-constant. HC3 leaves the
-coefficients untouched and corrects only the inference.
+cites. The six linear models use `statsmodels` with HC3 robust standard errors,
+because the PHQ-9's hard floor at zero makes residual variance visibly
+non-constant; HC3 corrects only the inference, not the coefficients. Q1 is also
+fitted with classical standard errors for comparison — they agree closely.
 
-Q1 is additionally fitted with classical standard errors so the two can be
-compared directly; they turn out to agree closely.
-
-A seventh model refits Q1 as a negative binomial count model. HC3 fixes the
-inference for a linear model but does not make a linear model the right shape
-for a bounded integer outcome, so this checks whether the Q1 conclusion depends
-on that choice. It also yields an incidence rate ratio, which is a more
-interpretable effect size than a change in points.
-
-Q2 refits the Q1 model on Sample B and Sample C before adding the adiposity
-controls. Comparing against Sample A's coefficient instead would confuse a
-change of controls with a change of which people are included.
+A seventh model refits Q1 as a negative binomial count model, checking whether
+the conclusion depends on the linear specification and yielding an incidence
+rate ratio as a more interpretable effect size. Q2 refits the Q1 model on
+Samples B and C before adding adiposity controls, so a change of controls is not
+confused with a change of who is included.
 
 ### `test_merge.py` — tests
 
@@ -178,3 +158,5 @@ Model summaries: the full `statsmodels` output for each model, saved as
 - **Survey weights are not applied.** NHANES uses a complex multistage sample
   design; the estimates here are unweighted and so describe the analytic
   samples rather than the U.S. adult population.
+
+```
